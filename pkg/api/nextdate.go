@@ -233,6 +233,11 @@ func NextDate(now time.Time, dstart, repeat string) (string, error) {
 }
 
 func NextDayHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	
 	nowStr := r.FormValue("now")
 	dateStr := r.FormValue("date")
 	repeat := r.FormValue("repeat")
@@ -259,7 +264,11 @@ func NextDayHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	fmt.Fprint(w, next)
+
+	if _, err := fmt.Fprint(w, next); err != nil {
+		http.Error(w, "failed to write response", http.StatusInternalServerError)
+		return
+	}
 }
 
 func CheckDate(task *db.Task, now time.Time) error {

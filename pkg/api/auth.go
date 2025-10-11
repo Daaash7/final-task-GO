@@ -11,6 +11,21 @@ import (
 	"github.com/golang-jwt/jwt/v4"
 )
 
+var (
+	cfgPassword string
+	cfgSignKey  string
+	cfgAuthOn   bool
+)
+
+func init() {
+	cfgPassword = os.Getenv("TODO_PASSWORD")
+	cfgSignKey = os.Getenv("TODO_JWT_SECRET")
+	if cfgSignKey == "" {
+		cfgSignKey = "todo-default-signing-key"
+	}
+	cfgAuthOn = cfgPassword != ""
+}
+
 type signinReq struct {
 	Password string `json:"password"`
 }
@@ -35,30 +50,19 @@ func makeToken(password string) (string, error) {
 		"iat":     time.Now().Unix(),
 	}
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-
-	signKey := os.Getenv("TODO_JWT_SECRET")
-	if signKey == "" {
-		signKey = "todo-default-signing-key"
-	}
-	return token.SignedString([]byte(signKey))
+	return token.SignedString([]byte(cfgSignKey))
 }
 
 func validateToken(tokenStr string) bool {
-	pass := os.Getenv("TODO_PASSWORD")
-	if pass == "" {
+	if !cfgAuthOn {
 		return true
-	}
-
-	signKey := os.Getenv("TODO_JWT_SECRET")
-	if signKey == "" {
-		signKey = "todo-default-signing-key"
 	}
 
 	tok, err := jwt.Parse(tokenStr, func(t *jwt.Token) (interface{}, error) {
 		if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
 			return nil, jwt.ErrTokenMalformed
 		}
-		return []byte(signKey), nil
+		return []byte(cfgSignKey), nil
 	})
 	if err != nil || !tok.Valid {
 		return false
@@ -74,7 +78,7 @@ func validateToken(tokenStr string) bool {
 		return false
 	}
 
-	return ph == sha256hex(pass)
+	return ph == sha256hex(cfgPassword)
 }
 
 func signinHandler(w http.ResponseWriter, r *http.Request) {
@@ -85,34 +89,32 @@ func signinHandler(w http.ResponseWriter, r *http.Request) {
 
 	var req signinReq
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJson(w, signinResp{Error: "invalid request"})
+		_ = writeJson(w, http.StatusBadRequest, signinResp{Error: "invalid request"})
 		return
 	}
 
-	pass := os.Getenv("TODO_PASSWORD")
-	if pass == "" {
-		writeJson(w, signinResp{Token: ""})
+	if !cfgAuthOn {
+		_ = writeJson(w, http.StatusOK, signinResp{Token: ""})
 		return
 	}
 
-	if req.Password != pass {
-		writeJson(w, signinResp{Error: "Invalid password"})
+	if req.Password != cfgPassword {
+		_ = writeJson(w, http.StatusUnauthorized, signinResp{Error: "Invalid password"})
 		return
 	}
 
 	tokenStr, err := makeToken(req.Password)
 	if err != nil {
-		writeJson(w, signinResp{Error: "token generation error"})
+		_ = writeJson(w, http.StatusInternalServerError, signinResp{Error: "token generation error"})
 		return
 	}
 
-	writeJson(w, signinResp{Token: tokenStr})
+	_ = writeJson(w, http.StatusOK, signinResp{Token: tokenStr})
 }
 
 func auth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		pass := os.Getenv("TODO_PASSWORD")
-		if pass == "" {
+		if !cfgAuthOn {
 			next(w, r)
 			return
 		}

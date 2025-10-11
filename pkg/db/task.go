@@ -7,6 +7,8 @@ import (
 	"time"
 )
 
+const DefaultTasksLimit = 50
+
 type Task struct {
 	ID      string `json:"id"`
 	Date    string `json:"date"`
@@ -39,7 +41,7 @@ func Tasks(limit int, search string) ([]*Task, error) {
 	}
 
 	if limit <= 0 {
-		limit = 50
+		limit = DefaultTasksLimit
 	}
 
 	query := `SELECT id, date, title, comment, repeat FROM scheduler`
@@ -79,6 +81,10 @@ func Tasks(limit int, search string) ([]*Task, error) {
 		tasks = append(tasks, t)
 	}
 
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("rows iteration error: %w", err)
+	}
+
 	if tasks == nil {
 		tasks = []*Task{}
 	}
@@ -114,10 +120,6 @@ func GetTask(id string) (*Task, error) {
 }
 
 func UpdateTask(task *Task) error {
-	if DB == nil {
-		return errors.New("the database is not initialized")
-	}
-
 	query := `UPDATE scheduler SET date=?, title=?, comment=?, repeat=? WHERE id=?`
 	res, err := DB.Exec(query, task.Date, task.Title, task.Comment, task.Repeat, task.ID)
 	if err != nil {

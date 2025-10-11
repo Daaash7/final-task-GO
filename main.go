@@ -12,6 +12,12 @@ func main() {
 		log.Fatal(err)
 	}
 
+	defer func() {
+		if db.DB != nil {
+			_ = db.DB.Close()
+		}
+	}()
+
 	if err := server.Start(); err != nil {
 		log.Fatal(err)
 	}
